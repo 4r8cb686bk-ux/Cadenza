@@ -1,0 +1,47 @@
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: black;
+    overflow: hidden;
+  }
+
+  svg {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 100%;
+    height: 200px;
+    overflow: visible;
+    z-index: 3;
+  }
+
+  polyline {
+    fill: none;
+    stroke-width: 4;
+    stroke-linecap: round;
+  }
+  .sprout-polyline {
+    stroke-width: 1 !important;
+  }
+
+  #stringWhite {
+    stroke: white;
+    stroke-width: 2;
+  }
+
+  #stringGold {
+    stroke: url(#goldFade);
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 0.6s ease;
+    filter: url(#goldGlow);
+    stroke-width: 4;
+  }
+
+  #styleVideo {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%) scale(0.5);
+    pointer-events: none;
+    display: none;
+    z-index: 1;
+  }

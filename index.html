@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cadenza</title>
+<link rel="stylesheet" href="css/wave.css">
+</head>
+<body>
+
+<svg id="svg">
+  <defs>
+    <filter id="goldGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <linearGradient id="goldFade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop id="goldStop0" offset="0%" stop-color="gold" stop-opacity="0"/>
+      <stop id="goldStop1" offset="85%" stop-color="gold" stop-opacity="0.25"/>
+      <stop id="goldStop2" offset="100%" stop-color="gold" stop-opacity="1"/>
+    </linearGradient>
+    <clipPath id="stringRevealClip">
+      <rect id="stringRevealRect" x="0" y="0" width="0" height="200" />
+    </clipPath>
+  </defs>
+  <polyline id="stringWhite" clip-path="url(#stringRevealClip)"/>
+  <polyline id="stringGold"/>
+  <rect id="movingDiamond" width="16" height="16" fill="white" stroke="white" stroke-width="2"/>
+</svg>
+<video
+  id="styleVideo"
+  src="assets/ani/stroke/Style • Tango.mp4"
+  autoplay
+  muted
+  playsinline>
+</video>
+
+<script src="js/wave.js"></script>
+</body>
+</html>
