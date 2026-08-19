@@ -220,68 +220,6 @@ const techniques = [
   }
 ];
 
-const melos = [
-  {
-    ani: "assets/ani/melo/melo1.mp4",
-    sounds: [
-      "assets/sounds/melo/melo1_1.mp3",
-      "assets/sounds/melo/melo1_2.mp3",
-      "assets/sounds/melo/melo1_3.mp3"
-    ]
-  },
-  {
-    ani: "assets/ani/melo/melo2.mp4",
-    sounds: [
-      "assets/sounds/melo/melo2_1.mp3",
-      "assets/sounds/melo/melo2_2.mp3",
-      "assets/sounds/melo/melo2_3.mp3"
-    ]
-  },
-  {
-    ani: "assets/ani/melo/melo3.mp4",
-    verticalOffset: 9,
-    sounds: [
-      "assets/sounds/melo/melo3_1.mp3",
-      "assets/sounds/melo/melo3_2.mp3",
-      "assets/sounds/melo/melo3_3.mp3"
-    ]
-  },
-  {
-    ani: "assets/ani/melo/melo4.mp4",
-    verticalOffset: 9,
-    sounds: [
-      "assets/sounds/melo/melo4_1.mp3",
-      "assets/sounds/melo/melo4_2.mp3",
-      "assets/sounds/melo/melo4_3.mp3"
-    ]
-  },
-  {
-    ani: "assets/ani/melo/melo5.mp4",
-    verticalOffset: 9,
-    sounds: [
-      "assets/sounds/melo/melo5_1.mp3",
-      "assets/sounds/melo/melo5_2.mp3",
-      "assets/sounds/melo/melo5_3.mp3"
-    ]
-  },
-  {
-    ani: "assets/ani/melo/melo6.mp4",
-    sounds: [
-      "assets/sounds/melo/melo6_1.mp3",
-      "assets/sounds/melo/melo6_2.mp3",
-      "assets/sounds/melo/melo6_3.mp3"
-    ]
-  },
-  // melo7
-  {
-    ani: "assets/ani/melo/melo7.mp4",
-    sounds: [
-      "assets/sounds/melo/melo7_1.mp3",
-      "assets/sounds/melo/melo7_2.mp3",
-      "assets/sounds/melo/melo7_3.mp3"
-    ]
-  }
-];
 const sightReadingAnis = [
   "assets/ani/compo/stroke/Bach.mp4",
   "assets/ani/compo/stroke/Mozart.mp4",
@@ -469,7 +407,20 @@ const randoNoteFiles = [
   "rando_126_F.mp3",
   "rando_127_E.mp3",
   "rando_128_D.mp3",
-  "rando_129_A.mp3"
+  "rando_129_A.mp3",
+  "rando_130_Bb.mp3",
+  "rando_131_C.mp3",
+  "rando_131_D.mp3",
+  "rando_132_Csharp.mp3",
+  "rando_133_E.mp3",
+  "rando_134_Csharp.mp3",
+  "rando_134_D.mp3",
+  "rando_135_E.mp3",
+  "rando_136_E.mp3",
+  "rando_137_D.mp3",
+  "rando_138_Bb.mp3",
+  "rando_139_E.mp3",
+  "rando_139_D.mp3"
 ];
 
 function parseNoteFromRandoFilename(filename) {
@@ -674,52 +625,137 @@ function pickIndexAndRemove(pool, usedIndices, spacing) {
   return null;
 }
 
+// Builds a random category sequence of the given length, honoring:
+// - the same category may never run more than 3 in a row
+// - a run of exactly 3 may occur at most once in the whole sequence
+// - "melody" can never be immediately followed by another "melody"
+// - "sight" can never be first or last
+// - "sight" objects must have at least two other objects between them
+//   (i.e. at least 3 positions apart)
+// - at least one "sight" object must land in the right half
+function buildCategorySequence(counts, totalLength) {
+  const categories = Object.keys(counts).filter(cat => counts[cat] > 0);
+  const rightHalfStart = Math.floor(totalLength / 2);
+
+  function trailingRun(seq, cat) {
+    let n = 0;
+    for (let k = seq.length - 1; k >= 0 && seq[k] === cat; k--) n++;
+    return n;
+  }
+
+  const maxAttempts = 4000;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const remaining = { ...counts };
+    const seq = [];
+    let tripleUsed = false;
+    let lastSightPos = -Infinity;
+    let ok = true;
+
+    for (let pos = 0; pos < totalLength; pos++) {
+      const valid = categories.filter(cat => {
+        if (remaining[cat] <= 0) return false;
+
+        if (cat === "sight") {
+          if (pos === 0 || pos === totalLength - 1) return false;
+          if (pos - lastSightPos < 3) return false;
+        }
+
+        if (cat === "melody" && seq.length && seq[seq.length - 1] === "melody") {
+          return false;
+        }
+
+        const newRun = trailingRun(seq, cat) + 1;
+        if (newRun > 3) return false;
+        if (newRun === 3 && tripleUsed) return false;
+
+        return true;
+      });
+
+      if (!valid.length) {
+        ok = false;
+        break;
+      }
+
+      const cat = valid[Math.floor(Math.random() * valid.length)];
+      const newRun = trailingRun(seq, cat) + 1;
+      seq.push(cat);
+      remaining[cat]--;
+      if (newRun === 3) tripleUsed = true;
+      if (cat === "sight") lastSightPos = pos;
+    }
+
+    if (ok && counts.sight > 0) {
+      const hasSightInRightHalf = seq.slice(rightHalfStart).includes("sight");
+      if (!hasSightInRightHalf) ok = false;
+    }
+
+    if (ok) return seq;
+  }
+
+  // Extremely unlikely fallback (shouldn't be reachable for realistic
+  // counts) — round-robin interleave so generation never breaks.
+  const byCat = { ...counts };
+  const seq = [];
+  while (seq.length < totalLength) {
+    for (const cat of categories) {
+      if (byCat[cat] > 0 && seq.length < totalLength) {
+        seq.push(cat);
+        byCat[cat]--;
+      }
+    }
+  }
+  return seq;
+}
+
 let usedIndices = [];
 const sightReadingSpacing = spacing * 3;
+const pickedIndices = [];
+const counts = { melody: 0, sight: 0, technique: 0, single: 0 };
+
 for (let i = 0; i < numMelodies; i++) {
   const idx = pickIndexAndRemove(indicesPool, usedIndices, spacing);
   if (idx == null) break;
   usedIndices.push(idx);
-  diamondData.push({ index: idx, category: "melody", scale: 0.4 });
+  pickedIndices.push(idx);
+  counts.melody++;
 }
 for (let i = 0; i < numSightReading; i++) {
   const idx = pickIndexAndRemove(indicesPool, usedIndices, sightReadingSpacing);
   if (idx == null) break;
   usedIndices.push(idx);
-  diamondData.push({ index: idx, category: "sight", scale: 0.4 });
+  pickedIndices.push(idx);
+  counts.sight++;
 }
 for (let i = 0; i < numTechniques; i++) {
   const idx = pickIndexAndRemove(indicesPool, usedIndices, spacing);
   if (idx == null) break;
   usedIndices.push(idx);
-  diamondData.push({
-    index: idx,
-    category: "technique",
-    scale: 0.4,
-    jumpOffset: 0,
-    jumpVelocity: 0
-  });
+  pickedIndices.push(idx);
+  counts.technique++;
 }
-// Spawn exactly two Melo objects per generation
-for (let i = 0; i < 2; i++) {
-  const idx = pickIndexAndRemove(indicesPool, usedIndices, spacing);
-  if (idx != null) {
-    usedIndices.push(idx);
-    diamondData.push({
-      index: idx,
-      category: "melo",
-      scale: 0.4,
-      jumpOffset: 0,
-      jumpVelocity: 0
-    });
-  }
-}
-// Reduce the number of small diamonds (singles) by one
-for (let i = 0; i < numSingles - 1; i++) {
+for (let i = 0; i < numSingles; i++) {
   const idx = pickIndexAndRemove(indicesPool, usedIndices, spacing);
   if (idx == null) break;
   usedIndices.push(idx);
-  diamondData.push({ index: idx, category: "single", scale: 0.2 });
+  pickedIndices.push(idx);
+  counts.single++;
+}
+
+pickedIndices.sort((a, b) => a - b);
+const categorySequence = buildCategorySequence(counts, pickedIndices.length);
+
+for (let i = 0; i < pickedIndices.length; i++) {
+  const category = categorySequence[i];
+  const obj = {
+    index: pickedIndices[i],
+    category,
+    scale: category === "single" ? 0.2 : 0.4
+  };
+  if (category === "technique") {
+    obj.jumpOffset = 0;
+    obj.jumpVelocity = 0;
+  }
+  diamondData.push(obj);
 }
 diamondData.sort((a, b) => a.index - b.index);
 
@@ -744,10 +780,8 @@ for (let i = 0; i < diamondData.length; i++) {
   const vid = document.createElement("video");
   if (obj.category === "single") {
     vid.src = singleNoteAni;
-  } else if (obj.category === "technique" || obj.category === "melo") {
-    obj.technique = obj.category === "melo"
-      ? melos[Math.floor(Math.random() * melos.length)]
-      : techniques[Math.floor(Math.random()*techniques.length)];
+  } else if (obj.category === "technique") {
+    obj.technique = techniques[Math.floor(Math.random() * techniques.length)];
     vid.src = obj.technique.ani;
   } else {
     vid.src = singleNoteAni;
@@ -982,6 +1016,13 @@ const waveAudio = Array.from({ length: 9 }, (_, i) => {
   return a;
 });
 
+const endAudio = Array.from({ length: 7 }, (_, i) => {
+  const n = String(i + 1).padStart(2, "0");
+  const a = new Audio(`assets/sounds/end/end_${n}.mp3`);
+  a.preload = "auto";
+  return a;
+});
+
 function playSproutUpSound() {
   const audio = sproutUpAudio[Math.floor(Math.random() * sproutUpAudio.length)].cloneNode();
   audio.volume = 0.5;
@@ -1004,10 +1045,24 @@ function playWaveSound() {
   audio.volume = 0.7;
   audio.play().catch(() => {});
 }
+
+function playEndSound() {
+  const audio = endAudio[Math.floor(Math.random() * endAudio.length)].cloneNode();
+  audio.play().catch(() => {});
+}
+
+function fadeOutDiamondVisuals(d) {
+  [d.video, d.hitVideo, d.strokeVideo, d.bodyVideo].forEach(el => {
+    if (!el) return;
+    el.style.transition = "opacity 1.25s ease";
+    el.style.opacity = "0";
+  });
+}
 diamondData.forEach(d => {
   d.triggered = false;
   d.plopPlayed = false;
   d.littleThudPlayed = false;
+  d.rippleFaded = false;
 });
 const activeSprouts = [];
 let lastSingleNoteIndex = -1;
@@ -1240,6 +1295,31 @@ function step() {
     grooveBobAmount *= 0.95;
   }
 
+  // Right-to-left "settling" ripple, triggered once when the end of
+  // the string is reached. It sweeps the entire wave once (5s, right
+  // to left) as a traveling bump. Behind it, the wave keeps moving —
+  // just with a gentler rocking than the default, resting amplitude.
+  let rippleFrontIndex = null;
+  if (endRippleActive) {
+    const elapsed = performance.now() - endRippleStartTime;
+    const progressFrac = Math.min(elapsed / END_RIPPLE_DURATION, 1);
+    rippleFrontIndex = (POINTS - 1) * (1 - progressFrac);
+    if (progressFrac >= 1) {
+      endRippleActive = false;
+      waveFullySettled = true;
+    }
+
+    diamondData.forEach(d => {
+      if (!d.rippleFaded && d.index >= rippleFrontIndex) {
+        d.rippleFaded = true;
+        fadeOutDiamondVisuals(d);
+      }
+    });
+  }
+  const RIPPLE_BUMP_WIDTH = 2;
+  const RIPPLE_BUMP_STRENGTH = 0.2;
+  const SETTLED_AMPLITUDE_FACTOR = 0.2; // gentler rocking than the default state
+
   for (let i = 1; i < POINTS - 1; i++) {
     if (isDraggingPoint && i === draggedIndex) continue;
     const laplace =
@@ -1249,12 +1329,32 @@ function step() {
 
     v[i] += laplace * TENSION;
 
+    let isSettled = waveFullySettled;
+    if (!isSettled && rippleFrontIndex !== null) {
+      isSettled = i > rippleFrontIndex + RIPPLE_BUMP_WIDTH;
+    }
+
+    const ambientScale = isSettled ? SETTLED_AMPLITUDE_FACTOR : 1;
     const currentWaveLength = WAVE_LENGTH * (1 - introBlend) + introWaveLength * introBlend;
     const phase = wavePhase - i / currentWaveLength;
-    v[i] += Math.sin(phase) * currentWaveAmplitude * 0.04;
+    v[i] += Math.sin(phase) * currentWaveAmplitude * 0.04 * ambientScale;
 
     if (grooveBobBlend > 0.001) {
-      v[i] += grooveBobAmount * grooveBobBlend * 0.08;
+      v[i] += grooveBobAmount * grooveBobBlend * 0.08 * ambientScale;
+    }
+
+    if (isSettled) {
+      // Gently ease back toward center so the string doesn't drift or
+      // slope off to one side — without killing the slow rocking.
+      v[i] += -y[i] * 0.006;
+    }
+
+    if (rippleFrontIndex !== null) {
+      const dist = i - rippleFrontIndex;
+      if (Math.abs(dist) <= RIPPLE_BUMP_WIDTH * 2) {
+        const gaussian = Math.exp(-(dist * dist) / (2 * RIPPLE_BUMP_WIDTH * RIPPLE_BUMP_WIDTH));
+        v[i] += gaussian * RIPPLE_BUMP_STRENGTH;
+      }
     }
 
     v[i] *= DAMPING;
@@ -1338,6 +1438,13 @@ function draw() {
     pointerProgress = Math.min(pointerProgress, 1);
   }
 
+  if (!endReached && pointerProgress >= 1) {
+    endReached = true;
+    playEndSound();
+    endRippleActive = true;
+    endRippleStartTime = performance.now();
+  }
+
   setProgress(pointerProgress);
 
   const pulse = 0.75 + 0.25 * Math.sin(performance.now() * 0.0012);
@@ -1365,7 +1472,7 @@ function draw() {
     const xPos = (idx / (POINTS - 1)) * width;
     let yPos = centerY + y[idx];
 
-    if (obj.category === "technique" || obj.category === "melo") {
+    if (obj.category === "technique") {
       obj.jumpVelocity += 0.45;
       obj.jumpOffset += obj.jumpVelocity;
 
@@ -1375,13 +1482,6 @@ function draw() {
       }
 
       yPos += obj.jumpOffset;
-      if (obj.category === "melo") {
-        if (obj.technique.ani.includes("melo1") || obj.technique.ani.includes("melo2")) {
-          yPos -= 13;
-        } else {
-          yPos -= obj.technique.verticalOffset ?? 13;
-        }
-      }
     }
 
     const angle = slopeAngleAtFractionalIndex(idx);
@@ -1489,7 +1589,7 @@ function draw() {
   });
 
   diamondData.forEach(d => {
-    if (d.category !== "melody" && d.category !== "technique" && d.category !== "melo") return;
+    if (d.category !== "melody" && d.category !== "technique") return;
 
     const hit = Math.abs(t * (POINTS - 1) - d.index) < 0.5;
 
@@ -1525,23 +1625,14 @@ function draw() {
             growsDown,
             labelShown: false,
             label: null,
-            mediumDiamond: true,
+            mediumDiamond: d,
+            parentDiamond: d,
           });
           playSproutUpSound();
           d.sproutCreated = true;
         }, 1000);
       }
-      if (d.category === "melo") {
-        const plop = plopAudio[Math.floor(Math.random()*plopAudio.length)].cloneNode();
-        plop.play().catch(()=>{});
-
-        setTimeout(() => {
-          const audio = new Audio(d.technique.sounds[Math.floor(Math.random()*d.technique.sounds.length)]);
-          audio.play().catch(()=>{});
-        }, 800);
-
-        d.jumpVelocity = -8 / 2;
-      } else if (d.category === "technique") {
+      if (d.category === "technique") {
         const index = activeDroneNoteIndex !== null
           ? activeDroneNoteIndex
           : Math.floor(Math.random() * d.technique.sounds.length);
@@ -1631,6 +1722,7 @@ function draw() {
                   labelShown: false,
                   label: null,
                   mediumDiamond: false,
+                  parentDiamond: d,
                 });
                 playSproutUpSound();
               }, sproutDelay);
@@ -1669,6 +1761,15 @@ function draw() {
         s.retractStart = now;
       }
     }
+    if (s.parentDiamond && !s.retracting && !s.retracted && s.parentDiamond.rippleFaded) {
+      s.retracting = true;
+      s.retractStart = now;
+      s.silentRetract = true;
+      if (s.label) {
+        s.label.style.transition = "opacity 1.25s ease";
+        s.label.style.opacity = "0";
+      }
+    }
     let currentLength = s.length * ease;
     if (s.retracting) {
       const retractT = Math.min((now - s.retractStart) / 700, 1);
@@ -1679,17 +1780,19 @@ function draw() {
         s.retracted = true;
 
           if (!s.returnRippleDone) {
-            const center = s.index;
-            const rippleStrength = 1.6;
-            const rippleRadius = 7;
-            for (let j = -rippleRadius; j <= rippleRadius; j++) {
-              const idx = center + j;
-              if (idx < 0 || idx >= POINTS) continue;
-              const falloff = 1 - Math.abs(j) / (rippleRadius + 1);
-              v[idx] += (s.growsDown ? -rippleStrength : rippleStrength) * falloff;
-            }
             s.returnRippleDone = true;
-            playSproutThudSound();
+            if (!s.silentRetract) {
+              const center = s.index;
+              const rippleStrength = 1.6;
+              const rippleRadius = 7;
+              for (let j = -rippleRadius; j <= rippleRadius; j++) {
+                const idx = center + j;
+                if (idx < 0 || idx >= POINTS) continue;
+                const falloff = 1 - Math.abs(j) / (rippleRadius + 1);
+                v[idx] += (s.growsDown ? -rippleStrength : rippleStrength) * falloff;
+              }
+              playSproutThudSound();
+            }
           }
       }
     }
@@ -1775,6 +1878,7 @@ function draw() {
           const randoNoteIndex = noteNames.indexOf(randoChoice.note);
           s.noteIndex = randoNoteIndex; // HighPizz + littlediamond must match this note
           const randoAudioEl = new Audio(`assets/sounds/rando/${randoChoice.file}`);
+          s.randoAudioEl = randoAudioEl;
           const EARLY_TRIGGER_SECONDS = 2;
           randoAudioEl.addEventListener("timeupdate", () => {
             if (!isFinite(randoAudioEl.duration)) return;
@@ -2228,6 +2332,11 @@ let dashAnimationFrame = null;
 // once enabled, a real spacebar press).
 let firstHitOccurred = false;
 let spacebarEnabled = false;
+let endReached = false;
+let endRippleActive = false;
+let endRippleStartTime = null;
+let waveFullySettled = false;
+const END_RIPPLE_DURATION = 5000;
 
 function markFirstHit() {
   if (firstHitOccurred) return;
@@ -2243,10 +2352,13 @@ function dashToNextAnchor() {
     .filter(idx => idx > currentIdx)
     .sort((a, b) => a - b);
 
-  if (anchors.length > 0) {
-    const nextAnchor = anchors[0];
-    const targetProgress = nextAnchor / (POINTS - 1);
+  // Once there are no more objects ahead, the very end of the string
+  // (the far right) becomes the next "touchable" target itself.
+  const targetProgress = anchors.length > 0
+    ? anchors[0] / (POINTS - 1)
+    : 1;
 
+  if (pointerProgress < targetProgress) {
     const duration = 480;
     const start = performance.now();
     const startProgress = pointerProgress;

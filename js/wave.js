@@ -1,3 +1,19 @@
+// Kick off the fetch for Cadenza.mp4 / CadenzaStroke.mp4 immediately —
+// before any of the (much larger, in aggregate) audio/video preloading
+// further down this file. These two videos are the very first thing the
+// user sees, so their request needs to be first in line on the network,
+// not queued behind dozens of technique/drone/groove sounds and diamond
+// animations that may not even be needed this session. The rest of
+// this element's setup (styling, clip mask, event listeners, DOM
+// attachment) still happens further down, where it always has.
+const cadenzaVideo = document.createElement("video");
+cadenzaVideo.src = "assets/ani/Cadenza.mp4";
+cadenzaVideo.preload = "auto";
+
+const cadenzaStrokeVideo = document.createElement("video");
+cadenzaStrokeVideo.src = "assets/ani/CadenzaStroke.mp4";
+cadenzaStrokeVideo.preload = "auto";
+
 const singleNoteAni = "assets/ani/Square.mp4";
 const singleNoteHitAnis = [
   "assets/ani/littlediamond/C.mp4",
@@ -591,7 +607,7 @@ const droneSounds = [
   "assets/sounds/drone/Drone_1_A.mp3",
   "assets/sounds/drone/Drone_1_Bb.mp3",
   "assets/sounds/drone/Drone_1_B.mp3"
-].map(src => { const a=new Audio(src); a.preload='auto'; return a; });
+].map(src => { const a = new Audio(src); a.preload = "none"; return a; });
 
 const grooveSounds = [
   "assets/sounds/groove/Groove_1_120bpm.mp3",
@@ -601,7 +617,7 @@ const grooveSounds = [
   "assets/sounds/groove/Groove_5_120bpm.mp3",
   "assets/sounds/groove/Groove_6_120bpm.mp3",
   "assets/sounds/groove/Groove_7_120bpm.mp3"
-].map(src => { const a=new Audio(src); a.preload='auto'; return a; });
+].map(src => { const a = new Audio(src); a.preload = "none"; return a; });
 
 let grooveAudioContext = null;
 
@@ -754,6 +770,9 @@ for (let i = 0; i < diamondData.length; i++) {
   }
   vid.muted = true;
   vid.playsInline = true;
+  // Not loaded until revealObjects() calls .play() on it (staggered,
+  // well after Cadenza has already started) — see warmSecondaryMedia.
+  vid.preload = "none";
   vid.style.position = "absolute";
   vid.style.pointerEvents = "none";
   vid.style.transform = `translate(-50%, -50%) scale(${obj.scale})`;
@@ -781,7 +800,11 @@ for (let i = 0; i < diamondData.length; i++) {
     hitVid.style.opacity = "0";
     hitVid.style.transition = "opacity 0.2s ease";
     hitVid.playbackRate = 0.5;
-    hitVid.preload = "auto";
+    // Not loaded eagerly — its .src gets swapped and .load() called
+    // explicitly at pluck time (see the singleDiamond pluck logic),
+    // and the actual note videos are separately warmed in
+    // warmSecondaryMedia() via singleNoteHitAniPreloads.
+    hitVid.preload = "none";
     hitVid.style.transform = "translate(-50%, -50%) scale(0.16)";
     hitVid.addEventListener("ended", () => {
       hitVid.pause();
@@ -804,6 +827,7 @@ for (let i = 0; i < diamondData.length; i++) {
     stroke.src = sightChoice;
     stroke.muted = true;
     stroke.playsInline = true;
+    stroke.preload = "none";
     stroke.playbackRate = 0.5;
     stroke.style.position = "absolute";
     stroke.style.pointerEvents = "none";
@@ -859,6 +883,7 @@ for (let i = 0; i < diamondData.length; i++) {
       : "";
     bodyVideo.muted = true;
     bodyVideo.playsInline = true;
+    bodyVideo.preload = "none";
     bodyVideo.playbackRate = 0.5;
     bodyVideo.style.position = "absolute";
     bodyVideo.style.pointerEvents = "none";
@@ -877,15 +902,16 @@ for (let i = 0; i < diamondData.length; i++) {
   aniElements.push(vid);
 }
 
-// Preload the little-diamond hit animations exactly once (previously this
-// ran once PER single diamond — with e.g. 7 singles that meant 7 x 12 = 84
-// redundant <video> elements all loading concurrently at page load).
-singleNoteHitAnis.forEach(src => {
+// Create (but don't yet load) the little-diamond hit animations exactly
+// once (previously this ran once PER single diamond — with e.g. 7
+// singles that meant 7 x 12 = 84 redundant <video> elements). Actual
+// loading is deferred to warmSecondaryMedia(), see below.
+const singleNoteHitAniPreloads = singleNoteHitAnis.map(src => {
   const preload = document.createElement("video");
   preload.src = src;
-  preload.preload = "auto";
+  preload.preload = "none";
   preload.muted = true;
-  preload.load();
+  return preload;
 });
 
 // Object "apparition" (diamonds/technique/sight-reading videos fading
@@ -909,43 +935,41 @@ function revealObjects() {
 }
 const singleNoteAudio = singleNoteSounds.map(src => {
   const audio = new Audio(src);
-  audio.preload = "auto";
+  audio.preload = "none";
   return audio;
 });
 const lowPizzAudio = lowPizzSounds.map(src => {
   const audio = new Audio(src);
-  audio.preload = "auto";
+  audio.preload = "none";
   return audio;
 });
-const techniqueAudio = techniqueSounds.map(src => {
-  const audio = new Audio(src);
-  audio.preload = "auto";
-  return audio;
-});
+// NOTE: techniqueAudio and sightReadingAudio pools were removed here —
+// techniqueSounds/sightReadingSounds were being fully preloaded (75
+// files combined) into pools that nothing in this file ever reads.
+// Pure wasted network/CPU cost on every page load.
 const plopAudio = plopSounds.map(src => {
   const audio = new Audio(src);
-  audio.preload = "auto";
+  audio.preload = "none";
   return audio;
 });
-const sightReadingAudio = sightReadingSounds.map(src => new Audio(src));
 
 const thudAudio = Array.from({ length: 24 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/thud/Thud_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const littleThudAudio = Array.from({ length: 5 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/thud/LittleThud_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const castaAudio = Array.from({ length: 3 }, (_, i) => {
   const a = new Audio(`assets/sounds/rando/Casta_${i + 1}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
@@ -957,37 +981,76 @@ function playCastaSound() {
 const sproutUpAudio = Array.from({ length: 12 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/sprout/Sprout_Up_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const sproutThudAudio = Array.from({ length: 6 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/audio/thud/SproutThud_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const rushAudio = Array.from({ length: 5 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/rush/Rush_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const waveAudio = Array.from({ length: 9 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/wave/wave_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
 
 const endAudio = Array.from({ length: 7 }, (_, i) => {
   const n = String(i + 1).padStart(2, "0");
   const a = new Audio(`assets/sounds/end/end_${n}.mp3`);
-  a.preload = "auto";
+  a.preload = "none";
   return a;
 });
+
+// All of the pools above (~150+ media elements combined, across the
+// diamond-object videos created earlier in this file too) used to be
+// fetched eagerly, in one synchronous burst, the moment the script
+// parsed — well before the user ever clicked to start, and racing
+// Cadenza.mp4/CadenzaStroke.mp4 (the very first thing the user actually
+// sees) for bandwidth and CPU. On a fast machine with a warm cache that
+// burst resolves invisibly; on a slower connection or weaker device it
+// can starve Cadenza and the string-reveal videos, producing exactly
+// the "laggy, stalls halfway, only a couple objects appear" symptom.
+// Every pool is now built with preload="none" instead, and only
+// actually told to load here, once, right after Cadenza's own playback
+// has already started — see beginExperience().
+const deferredMediaElements = [
+  ...droneSounds,
+  ...grooveSounds,
+  ...singleNoteAudio,
+  ...lowPizzAudio,
+  ...plopAudio,
+  ...thudAudio,
+  ...littleThudAudio,
+  ...castaAudio,
+  ...sproutUpAudio,
+  ...sproutThudAudio,
+  ...rushAudio,
+  ...waveAudio,
+  ...endAudio,
+  ...singleNoteHitAniPreloads,
+  ...aniElements,
+  ...diamondData.map(d => d.hitVideo).filter(Boolean),
+  ...diamondData.map(d => d.strokeVideo).filter(Boolean),
+  ...diamondData.map(d => d.bodyVideo).filter(Boolean),
+];
+function warmSecondaryMedia() {
+  for (const el of deferredMediaElements) {
+    el.preload = "auto";
+    el.load();
+  }
+}
 
 function playSproutUpSound() {
   const audio = sproutUpAudio[Math.floor(Math.random() * sproutUpAudio.length)].cloneNode();
@@ -1126,8 +1189,8 @@ function revealString() {
 // Play Cadenza.mp4 centered on screen first, starting 0.5s after
 // page load. The big string's apparition (reveal animation) is
 // triggered exactly 2.5s after Cadenza starts playing.
-const cadenzaVideo = document.createElement("video");
-cadenzaVideo.src = "assets/ani/Cadenza.mp4";
+// (cadenzaVideo itself was already created at the very top of this
+// file so its fetch could be dispatched first — see the note there.)
 cadenzaVideo.playsInline = true;
 // Muted so this is never subject to autoplay-with-sound blocking on its
 // own — the click/spacebar gate below governs when playback starts.
@@ -1142,8 +1205,6 @@ cadenzaVideo.style.zIndex = "0";
 // position, same size, played in unison — but is never masked, so
 // it stays fully visible everywhere while Cadenza.mp4 is dimmed/cut
 // away underneath the string.
-const cadenzaStrokeVideo = document.createElement("video");
-cadenzaStrokeVideo.src = "assets/ani/CadenzaStroke.mp4";
 cadenzaStrokeVideo.playsInline = true;
 cadenzaStrokeVideo.muted = true;
 cadenzaStrokeVideo.style.position = "fixed";
@@ -1205,6 +1266,13 @@ function beginExperience() {
   cadenzaVideo.play().catch(() => {});
   cadenzaStrokeVideo.currentTime = 0;
   cadenzaStrokeVideo.play().catch(() => {});
+
+  // Cadenza's own fetch was already dispatched first (see the top of
+  // this file) and is now underway. Only now — after the click gesture,
+  // and after Cadenza has the network to itself for a beat — do we ask
+  // the browser to start loading everything else.
+  warmSecondaryMedia();
+
   setTimeout(() => {
     revealString();
   }, 2500);
